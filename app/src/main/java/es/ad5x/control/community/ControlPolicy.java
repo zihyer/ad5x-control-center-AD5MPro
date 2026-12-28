@@ -5,7 +5,7 @@ import org.json.JSONObject;
 /** Fixed allowlist. No arbitrary G-code, free-form targets or unattended start. */
 final class ControlPolicy {
     static final class Action {
-        static final Action PAUSE=new Action("PAUSE","pause",0,0), RESUME=new Action("RESUME","continue",0,0),
+        static final Action PAUSE=new Action("PAUSE","pause",0,0), RESUME=new Action("RESUME","resume",0,0),
             CANCEL=new Action("CANCEL","cancel",0,0), PLA=new Action("PLA","",210,50), PETG=new Action("PETG","",235,60),
             TPU=new Action("TPU","",230,40), COOL=new Action("COOL","",0,0);
         final String name,jobAction;final int nozzle,bed;
@@ -38,7 +38,7 @@ final class ControlPolicy {
     static String state(JSONObject d){return d==null||d.isNull("status")?"":d.optString("status","").toLowerCase(java.util.Locale.ROOT);}
     static String file(JSONObject d){return d==null||d.isNull("printFileName")?"":d.optString("printFileName","").trim();}
     static boolean paused(String s){return "pause".equals(s)||"paused".equals(s);}
-    static boolean active(String s){return "printing".equals(s)||paused(s)||"pausing".equals(s)||"canceling".equals(s);}
+    static boolean active(String s){return "printing".equals(s)||"play".equals(s)||paused(s)||"pausing".equals(s)||"canceling".equals(s);}
     static double elapsed(JSONObject d){return d==null?Double.NaN:d.optDouble("printDuration",Double.NaN);}
     static boolean sameJob(JSONObject d,String expected,double priorDuration){
         if(expected==null||expected.isEmpty()||!expected.equals(file(d)))return false;
@@ -53,7 +53,7 @@ final class ControlPolicy {
         if(a.isAdjustment())return "printing".equals(s)&&sameJob(d,expected,priorDuration)?"":"El trabajo ha cambiado o no está imprimiendo.";
         if(a.isJob()){
             if(!sameJob(d,expected,priorDuration))return "El trabajo ha cambiado o no se ha identificado. No se envió ninguna orden.";
-            if(a==Action.PAUSE&&"printing".equals(s))return "";
+            if(a==Action.PAUSE&&("printing".equals(s)||"play".equals(s)))return "";
             if(a==Action.RESUME&&paused(s))return "";
             if(a==Action.CANCEL&&("printing".equals(s)||paused(s)))return "";
             return "La impresora ya no está en un estado compatible con esa acción.";
@@ -81,7 +81,7 @@ final class ControlPolicy {
         if(a==Action.PAUSE)return paused(s)&&sameJob(d,expected,priorDuration);
         if(a==Action.RESUME)return "printing".equals(s)&&sameJob(d,expected,priorDuration);
         if(a.isAdjustment())return "printing".equals(s)&&sameJob(d,expected,priorDuration)&&Math.abs(d.optDouble("SPEED".equals(a.name)?"printSpeedAdjust":"coolingFanSpeed",Double.NaN)-a.nozzle)<=1;
-        double n=d.optDouble("rightTargetTemp",Double.NaN),b=d.optDouble("platTargetTemp",Double.NaN);
+        double n=d.optDouble("nozzleTargetTemp",Double.NaN),b=d.optDouble("platTargetTemp",Double.NaN);
         if(a==Action.COOL)return Double.isFinite(n)&&Double.isFinite(b)&&n<=0&&b<=0&&n>=-100&&b>=-100;
         return Math.abs(n-a.nozzle)<=1&&Math.abs(b-a.bed)<=1;
     }
