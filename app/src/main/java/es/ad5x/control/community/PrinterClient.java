@@ -73,22 +73,44 @@ final class PrinterClient {
             }
             JSONObject root = new JSONObject(new String(buffer.toByteArray(),StandardCharsets.UTF_8));
             int code=root.optInt("code", Integer.MIN_VALUE);
-            if(code != 0) {
+            int code = root.optInt("code", Integer.MIN_VALUE);
+            // updatind error message handling for 5M pro
+            if (code != 0) {
                 String message;
-                if(code==1) message="La impresora ha rechazado el número de serie o PIN.";
-                else if(code==-2) message="Activa el modo Solo LAN en la impresora.";
-                else if(code==-1) message="La impresora no acepta esta consulta. Revisa los datos o el firmware.";
-                else message="La impresora respondió con un código no reconocido.";
-                return new Result(null,message);
+                String rawMsg = root.optString("message", "");
+                if (rawMsg.contains("SN is different") || rawMsg.contains("Access code is different")) {
+                    message = "Número de serie o código de acceso (PIN) incorrectos.";
+                } else if (rawMsg.contains("Lan mode error")) {
+                    message = "Activa el modo 'Solo LAN' (LAN Only) en la pantalla de la impresora.";
+                } else if (code == -1 || rawMsg.contains("Parameters is error")) {
+                    message = "Formato de solicitud no válido. Revisa la configuración.";
+                } else {
+                    message = "Error de la impresora: " + (rawMsg.isEmpty() ? "Código " + code : rawMsg);
+                }
+                return new Result(null, message);
             }
             if(payload!=null)return new Result(new JSONObject().put("ack",true),"");
             JSONObject detail=root.optJSONObject("detail");
             if(detail==null || detail.optString("status","").isEmpty()) { return new Result(null,"Respuesta inesperada. Puede ser una variante de firmware."); }
             // Avoid forwarding unrelated registration codes and identifiers into the UI.
-            JSONObject safe=new JSONObject();
-            String[] fields={"status","printFileName","printProgress","estimatedTime","printDuration","printLayer","targetPrintLayer","rightTemp","rightTargetTemp","platTemp","platTargetTemp","coolingFanSpeed","printSpeedAdjust","errorCode","firmwareVersion","matlStationInfo","jobID","estimatedRightWeight"};
-            for(String field:fields) if(detail.has(field)) safe.put(field,detail.get(field));
-            return new Result(safe,"");
+            // Updated field names for Flashforge Adventurer 5M Pro (single extruder + chamber)
+            // Removing AD5x - specific multi-extruder logic and replacing with single extruder context
+            JSONObject safe = new JSONObject();
+            String[] fields = {
+                "status", "printFileName", "printProgress", "estimatedTime", 
+                "printDuration", "printLayer", "targetPrintLayer", 
+                "nozzleTemp", "nozzleTargetTemp", // Replaced rightTemp/rightTargetTemp
+                "platTemp", "platTargetTemp", 
+                "chamberTemp", "chamberTargetTemp", // New for 5M Pro
+                "coolingFanSpeed", "printSpeedAdjust", "errorCode", 
+                "firmwareVersion", "jobID", "cameraStreamUrl" // Added camera URL
+            };
+            for (String field : fields) {
+                if (detail.has(field)) {
+                    safe.put(field, detail.get(field));
+                }
+            }
+            return new Result(safe, "");
         } catch(SocketTimeoutException ex) { return new Result(null,"Tiempo de espera agotado. Comprueba que la impresora está encendida y en tu wifi."); }
         catch(Exception ex) { return new Result(null,"No se pudo consultar la impresora. Revisa la IP, la red y el modo Solo LAN."); }
         finally { if(conn!=null) conn.disconnect(); }
