@@ -71,10 +71,8 @@ final class PrinterClient {
                     buffer.write(chunk,0,count);
                 }
             }
-            JSONObject root = new JSONObject(new String(buffer.toByteArray(),StandardCharsets.UTF_8));
-            int code=root.optInt("code", Integer.MIN_VALUE);
+            JSONObject root = new JSONObject(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
             int code = root.optInt("code", Integer.MIN_VALUE);
-            // updatind error message handling for 5M pro
             if (code != 0) {
                 String message;
                 String rawMsg = root.optString("message", "");
