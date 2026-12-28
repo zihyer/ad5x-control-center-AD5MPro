@@ -51,10 +51,16 @@ final class PrinterClient {
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
             // 5M Pro requires auth credentials to be nested inside a "jsonData" object
-            JSONObject jsonData = new JSONObject().put("serialNumber", sn).put("checkCode", pin);
-            JSONObject requestBody = new JSONObject().put("jsonData", jsonData);
+            // Try root-level credentials (like AD5X) - 5M Pro may use same structure for /detail
+            JSONObject requestBody = new JSONObject()
+                .put("serialNumber", sn)
+                .put("checkCode", pin);
             if (payload != null) {
-                requestBody.put("payload", payload);
+                // For /control endpoint, wrap payload in jsonData
+                JSONObject jsonData = new JSONObject().put("serialNumber", sn).put("checkCode", pin);
+                requestBody = new JSONObject()
+                    .put("jsonData", jsonData)
+                    .put("payload", payload);
             }
             byte[] body=requestBody.toString().getBytes(StandardCharsets.UTF_8);
             conn.setFixedLengthStreamingMode(body.length);
